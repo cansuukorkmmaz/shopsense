@@ -1,0 +1,75 @@
+# Starts the whole system with one command:  docker compose up --build
+#
+#   app          ShopSense (Java 21 / Spring Boot)          http://localhost:8080/swagger-ui.html
+#   recommender  hybrid-recommendation-engine (Python)       http://localhost:8000
+#   postgres     PostgreSQL 17 (internal network only)
+#   redis        Redis 7 (internal network only)
+#
+# Every setting has a local-development default. To override one, copy .env.example to .env.
+name: shopsense
+
+services:
+  app:
+    build: .
+    image: shopsense:latest
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-shopsense}
+      DB_USERNAME: ${POSTGRES_USER:-shopsense}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-shopsense-local}
+      REDIS_HOST: redis
+      RECOMMENDER_URL: http://recommender:8000
+      RECOMMENDER_API_KEY: ${RECOMMENDER_API_KEY:-}
+      JWT_SECRET: ${JWT_SECRET:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@shopsense.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      # Deliberately not "service_healthy": ShopSense must start and work even if the engine is down.
+      recommender:
+        condition: service_started
+    restart: unless-stopped
+
+  recommender:
+    # Built straight from its own repository, so the two projects stay independent.
+    build:
+      context: https://github.com/cansuukorkmmaz/hybrid-recommendation-engine.git#${RECOMMENDER_GIT_REF:-main}
+    image: hybrid-recommendation-engine:latest
+    ports:
+      - "${RECOMMENDER_PORT:-8000}:8000"
+    environment:
+      HYBRIDREC_API_KEY: ${RECOMMENDER_API_KEY:-}
+      HYBRIDREC_MAX_K: "100"
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-shopsense}
+      POSTGRES_USER: ${POSTGRES_USER:-shopsense}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-shopsense-local}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres-data:

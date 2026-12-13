@@ -1,0 +1,111 @@
+spring:
+  application:
+    name: shopsense
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/shopsense}
+    username: ${DB_USERNAME:shopsense}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_batch_fetch_size: 50
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  cache:
+    type: redis
+  jackson:
+    default-property-inclusion: non_null
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+shopsense:
+  security:
+    jwt:
+      # Base64-encoded HMAC key (at least 256 bits). If empty, a random key is generated
+      # at startup: tokens then stop working after a restart, which is fine for local demos.
+      secret: ${JWT_SECRET:}
+      expiration: ${JWT_EXPIRATION:PT1H}
+      issuer: shopsense
+  recommender:
+    base-url: ${RECOMMENDER_URL:http://localhost:8000}
+    api-key: ${RECOMMENDER_API_KEY:}
+    connect-timeout: 1s
+    read-timeout: 2s
+    user-id-prefix: shop-
+    candidate-overfetch: 10
+  cache:
+    recommendations-ttl: 2m
+    popular-products-ttl: 10m
+  seed:
+    catalog-enabled: ${SEED_CATALOG:true}
+    admin-email: ${ADMIN_EMAIL:admin@shopsense.local}
+    # If empty, a random admin password is generated and printed once at startup.
+    admin-password: ${ADMIN_PASSWORD:}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      recommender:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 1500ms
+        slow-call-rate-threshold: 80
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
+        ignore-exceptions:
+          - io.github.cansuukorkmmaz.shopsense.recommendation.RecommenderClientException$NotFound
+  retry:
+    instances:
+      recommender:
+        max-attempts: 2
+        wait-duration: 100ms
+        retry-exceptions:
+          - io.github.cansuukorkmmaz.shopsense.recommendation.RecommenderClientException$Unavailable
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,circuitbreakers
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: ShopSense
+    description: E-commerce backend with an integrated hybrid recommendation engine
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+
+logging:
+  level:
+    io.github.cansuukorkmmaz.shopsense: INFO
