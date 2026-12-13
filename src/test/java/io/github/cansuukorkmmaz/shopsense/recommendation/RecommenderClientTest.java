@@ -31,7 +31,7 @@ class RecommenderClientTest {
     @BeforeEach
     void setUp() {
         var properties = new RecommenderProperties(URI.create(engine.baseUrl()), "secret-key",
-                Duration.ofMillis(500), Duration.ofMillis(300), "shop-", 0);
+                Duration.ofMillis(500), Duration.ofMillis(1500), "shop-", 0);
         RestClient restClient = new RecommenderClientConfig().recommenderRestClient(RestClient.builder(), properties);
         client = new RecommenderClient(restClient);
     }
@@ -82,7 +82,7 @@ class RecommenderClientTest {
     @Test
     void serverErrorsMapToUnavailable() {
         engine.stubFor(get(urlPathEqualTo("/api/v1/users/shop-1/recommendations"))
-                .willReturn(aResponse().withStatus(503)));
+                .willReturn(aResponse().withStatus(503).withBody("{\"detail\":\"unavailable\"}")));
 
         assertThatThrownBy(() -> client.recommendForUser("shop-1", 5))
                 .isInstanceOf(RecommenderClientException.Unavailable.class)
@@ -92,7 +92,7 @@ class RecommenderClientTest {
     @Test
     void slowResponsesTimeOut() {
         engine.stubFor(get(urlPathEqualTo("/api/v1/users/shop-1/recommendations"))
-                .willReturn(okJson("{\"items\": []}").withFixedDelay(1_000)));
+                .willReturn(okJson("{\"items\": []}").withFixedDelay(3_000)));
 
         assertThatThrownBy(() -> client.recommendForUser("shop-1", 5))
                 .isInstanceOf(RecommenderClientException.Unavailable.class);
