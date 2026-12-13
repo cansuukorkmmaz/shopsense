@@ -1,7 +1,6 @@
 package io.github.cansuukorkmmaz.shopsense.it;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
-import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
@@ -14,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.github.tomakehurst.wiremock.client.WireMock;
 import io.github.cansuukorkmmaz.shopsense.catalog.ProductRepository;
 import io.github.cansuukorkmmaz.shopsense.support.IntegrationTest;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -73,7 +73,7 @@ class RecommendationIT extends IntegrationTest {
     @Test
     void fallsBackToPopularProductsWhenTheEngineFails() throws Exception {
         String token = registerCustomer();
-        ENGINE.stubFor(get(urlPathMatching("/api/v1/users/.*/recommendations")).willReturn(aResponse().withStatus(500)));
+        ENGINE.stubFor(WireMock.get(urlPathMatching("/api/v1/users/.*/recommendations")).willReturn(aResponse().withStatus(500)));
 
         JsonNode response = recommendations(token, 5);
 
@@ -85,7 +85,7 @@ class RecommendationIT extends IntegrationTest {
     @Test
     void circuitOpensAfterRepeatedFailuresAndStopsCallingTheEngine() throws Exception {
         String token = registerCustomer();
-        ENGINE.stubFor(get(urlPathMatching("/api/v1/users/.*/recommendations"))
+        ENGINE.stubFor(WireMock.get(urlPathMatching("/api/v1/users/.*/recommendations"))
                 .willReturn(aResponse().withStatus(503)));
         CircuitBreaker breaker = circuitBreakers.circuitBreaker("recommender");
 
@@ -103,7 +103,7 @@ class RecommendationIT extends IntegrationTest {
     @Test
     void slowEngineTimesOutAndFallsBack() throws Exception {
         String token = registerCustomer();
-        ENGINE.stubFor(get(urlPathMatching("/api/v1/users/.*/recommendations"))
+        ENGINE.stubFor(WireMock.get(urlPathMatching("/api/v1/users/.*/recommendations"))
                 .willReturn(okJson("{\"items\": []}").withFixedDelay(2_000)));
 
         long start = System.nanoTime();
@@ -116,7 +116,7 @@ class RecommendationIT extends IntegrationTest {
     @Test
     void similarProductsComeFromTheEngineOrTheSameCategory() throws Exception {
         long productId = productRepository.findAllBySkuIn(List.of("i00001")).getFirst().getId();
-        ENGINE.stubFor(get(urlPathEqualTo("/api/v1/items/i00001/similar")).willReturn(okJson("""
+        ENGINE.stubFor(WireMock.get(urlPathEqualTo("/api/v1/items/i00001/similar")).willReturn(okJson("""
                 {"item_id": "i00001", "method": "hybrid", "items": [
                   {"item_id": "i00001", "title": "self", "score": 1.0},
                   {"item_id": "i00007", "title": "x", "score": 0.8,
@@ -165,7 +165,7 @@ class RecommendationIT extends IntegrationTest {
                      "explanation": {"dominant_signal": "collaborative", "message": "Because you liked %s"}}
                     """.formatted(itemIds[i], 0.9 - i * 0.1, itemIds[i]));
         }
-        ENGINE.stubFor(get(urlPathEqualTo("/api/v1/users/shop-" + userId + "/recommendations"))
+        ENGINE.stubFor(WireMock.get(urlPathEqualTo("/api/v1/users/shop-" + userId + "/recommendations"))
                 .willReturn(okJson("""
                         {"user_id": "shop-%d", "strategy": "personalized", "history_size": 4, "k": 60, "items": [%s]}
                         """.formatted(userId, items))));
